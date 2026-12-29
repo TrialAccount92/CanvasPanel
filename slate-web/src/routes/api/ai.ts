@@ -100,8 +100,19 @@ export const Route = createFileRoute("/api/ai")({
             );
           }
 
-          const model = body.model || "gemini-helium";
-          const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
+          const primaryModel = body.model || "gemini-helium";
+          const FALLBACK_MODELS = [
+            "gemini-helium",
+            "gemini-4-hydrogen",
+            "gemini-4-carbon",
+            "gemini-3.8-flash",
+            "gemini-flash-latest",
+            "gemini-flash-lite-latest",
+          ];
+          const modelsToTry = [
+            primaryModel,
+            ...FALLBACK_MODELS.filter((m) => m !== primaryModel),
+          ];
 
           const payload = {
             contents: body.contents,
@@ -109,32 +120,51 @@ export const Route = createFileRoute("/api/ai")({
             systemInstruction: body.systemInstruction,
           };
 
-          // 5. Forward request to Gemini API
-          const geminiRes = await fetch(geminiUrl, {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              "x-goog-api-key": serverKey,
-            },
-            body: JSON.stringify(payload),
-          });
+          // 5. Forward request to Gemini API with resilient model fallback
+          let lastStatus = 502;
+          let lastErrorMsg = "Gemini request failed";
 
-          const geminiData = await geminiRes.json();
-
-          if (!geminiRes.ok) {
-            const errorMsg = geminiData?.error?.message || `Gemini error ${geminiRes.status}`;
-            return new Response(JSON.stringify({ error: errorMsg }), {
-              status: geminiRes.status,
-              headers: { "Content-Type": "application/json" },
+          for (const model of modelsToTry) {
+            const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
+            const geminiRes = await fetch(geminiUrl, {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                "x-goog-api-key": serverKey,
+              },
+              body: JSON.stringify(payload),
             });
+
+            const geminiData = await geminiRes.json();
+
+            if (geminiRes.ok) {
+              return new Response(JSON.stringify(geminiData), {
+                status: 200,
+                headers: {
+                  "Content-Type": "application/json",
+                  "X-Daily-Remaining": String(remaining),
+                  "X-Gemini-Model": model,
+                },
+              });
+            }
+
+            lastStatus = geminiRes.status;
+            lastErrorMsg = geminiData?.error?.message || `Gemini error ${geminiRes.status}`;
+
+            // Abort immediately on quota/rate-limit or auth/key errors
+            if (geminiRes.status === 429 || geminiRes.status === 401 || geminiRes.status === 403) {
+              break;
+            }
+            // Retry next model on model unavailable (404), model-specific arg error (400), or 5xx
+            if (geminiRes.status >= 500 || geminiRes.status === 404 || geminiRes.status === 400) {
+              continue;
+            }
+            break;
           }
 
-          return new Response(JSON.stringify(geminiData), {
-            status: 200,
-            headers: {
-              "Content-Type": "application/json",
-              "X-Daily-Remaining": String(remaining),
-            },
+          return new Response(JSON.stringify({ error: lastErrorMsg }), {
+            status: lastStatus,
+            headers: { "Content-Type": "application/json" },
           });
         } catch (err: any) {
           return new Response(
