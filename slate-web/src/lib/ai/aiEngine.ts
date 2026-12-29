@@ -143,15 +143,15 @@ const API_BASE = "https://generativelanguage.googleapis.com/v1beta";
 /** Model used for every request. Override with VITE_GEMINI_MODEL in .env if needed. */
 export const GEMINI_MODEL: string =
   ((import.meta.env?.VITE_GEMINI_MODEL as string | undefined) || "").trim() ||
-  "gemini-flash-lite-latest";
+  "gemini-helium";
 
 const FALLBACK_MODELS: string[] = [
-  "gemini-flash-lite-latest",
-  "gemini-3.5-flash",
-  "gemini-3.6-flash",
+  "gemini-helium",
+  "gemini-4-hydrogen",
+  "gemini-4-carbon",
   "gemini-3.8-flash",
-  "gemini-3.5-flash-lite",
   "gemini-flash-latest",
+  "gemini-flash-lite-latest",
 ];
 
 type Part = { text: string } | { inlineData: { mimeType: string; data: string } };

@@ -100,7 +100,7 @@ export const Route = createFileRoute("/api/ai")({
             );
           }
 
-          const model = body.model || "gemini-3.5-flash";
+          const model = body.model || "gemini-helium";
           const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
 
           const payload = {

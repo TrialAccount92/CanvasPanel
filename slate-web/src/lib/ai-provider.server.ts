@@ -30,7 +30,7 @@ export function getAIModel(config: AIProviderConfig = {}) {
       },
     });
     return {
-      model: provider(config.modelName || "gemini-3.5-flash"),
+      model: provider(config.modelName || "gemini-helium"),
       providerType: "gemini",
     };
   }
